@@ -1,208 +1,258 @@
 import { useNavigate } from 'react-router-dom'
-import { Search, Globe, FileText, Brain, RefreshCw, Database, Sparkles, ArrowRight, Zap } from 'lucide-react'
+import {
+  Search, Globe, FileText, Brain, RefreshCw, Database,
+  Sparkles, ArrowRight, ChevronRight, BookOpen, Layers, Zap
+} from 'lucide-react'
+
+const pipeline = [
+  { num: '01', label: 'Topic Input', sub: 'Your query' },
+  { num: '02', label: 'Web Searcher', sub: '5 Tavily queries' },
+  { num: '03', label: 'Paper Fetcher', sub: 'HTML + PDF parsing' },
+  { num: '04', label: 'Insight Extractor', sub: 'Groq / Llama 3.1' },
+  { num: '05', label: 'Report Generator', sub: 'Markdown + citations' },
+  { num: '06', label: 'Feedback Refiner', sub: 'Human-in-the-loop' },
+]
 
 const features = [
   {
     icon: Globe,
-    title: 'Autonomous Web Search',
-    desc: 'Generates 5 targeted queries using Groq LLM, searches via Tavily API, and retrieves 12+ high-relevance sources automatically.',
-    color: 'from-blue-500 to-cyan-500',
-    glow: 'rgba(59, 130, 246, 0.15)'
+    title: 'Multi-Query Web Search',
+    desc: 'LLM generates 5 targeted search queries. Tavily searches return 12+ ranked, de-duplicated sources across the web.',
+    accent: '#f59e0b',
   },
   {
     icon: FileText,
-    title: 'PDF & HTML Parsing',
-    desc: 'Fetches full page content from the web — including academic PDFs via PyMuPDF and HTML via BeautifulSoup for deep extraction.',
-    color: 'from-purple-500 to-violet-500',
-    glow: 'rgba(139, 92, 246, 0.15)'
+    title: 'Deep Content Extraction',
+    desc: 'BeautifulSoup parses HTML; PyMuPDF extracts full text from academic PDFs — up to 10 pages, 8,000 characters each.',
+    accent: '#14b8a6',
   },
   {
     icon: Brain,
-    title: 'LLM Insight Extraction',
-    desc: 'Llama 3.1 via Groq extracts key findings, statistics, expert opinions, and relevance scores from each source.',
-    color: 'from-violet-500 to-purple-600',
-    glow: 'rgba(167, 139, 250, 0.15)'
+    title: 'LLM Insight Analysis',
+    desc: 'Llama 3.1 on Groq scores each source for relevance, extracts key points, statistics and expert conclusions.',
+    accent: '#f59e0b',
   },
   {
     icon: Sparkles,
-    title: 'Report Generation',
-    desc: 'Produces structured, cited Markdown reports with executive summaries, key findings, analysis, and full references.',
-    color: 'from-amber-500 to-orange-500',
-    glow: 'rgba(245, 158, 11, 0.15)'
+    title: 'Structured Report Output',
+    desc: 'Generates a full Markdown report: executive summary, key findings, detailed analysis, data points, and numbered references.',
+    accent: '#14b8a6',
   },
   {
     icon: RefreshCw,
-    title: 'Human-in-the-Loop',
-    desc: 'Provide natural language feedback to iteratively refine any report — the AI adapts its output to your precise requirements.',
-    color: 'from-green-500 to-emerald-500',
-    glow: 'rgba(16, 185, 129, 0.15)'
+    title: 'Human-in-the-Loop Refinement',
+    desc: 'Submit natural-language feedback. The Refiner agent rewrites the report incorporating your exact instructions.',
+    accent: '#f59e0b',
   },
   {
     icon: Database,
-    title: 'Persistent Memory',
-    desc: 'ChromaDB with all-MiniLM-L6-v2 embeddings stores past sessions — enabling semantic retrieval and cross-session context.',
-    color: 'from-rose-500 to-pink-500',
-    glow: 'rgba(244, 63, 94, 0.15)'
+    title: 'Semantic Memory (ChromaDB)',
+    desc: 'Stores all session reports + insights with all-MiniLM-L6-v2 embeddings. Future runs retrieve related past research for richer context.',
+    accent: '#14b8a6',
   },
 ]
 
-const pipeline = [
-  { label: 'Topic Input', icon: Search, color: '#a78bfa' },
-  { label: 'Web Searcher', icon: Globe, color: '#60a5fa' },
-  { label: 'Paper Fetcher', icon: FileText, color: '#34d399' },
-  { label: 'Insight Extractor', icon: Brain, color: '#f59e0b' },
-  { label: 'Report Generator', icon: Sparkles, color: '#f472b6' },
-  { label: 'Human Feedback', icon: RefreshCw, color: '#a78bfa' },
+const stack = [
+  { name: 'LangGraph', group: 'Orchestration' },
+  { name: 'Groq / Llama 3.1', group: 'LLM' },
+  { name: 'Tavily API', group: 'Search' },
+  { name: 'ChromaDB', group: 'Memory' },
+  { name: 'FastAPI', group: 'Backend' },
+  { name: 'PyMuPDF', group: 'Parsing' },
+  { name: 'BeautifulSoup', group: 'Parsing' },
+  { name: 'React + TypeScript', group: 'Frontend' },
 ]
 
-const techStack = [
-  { name: 'LangGraph', color: '#a78bfa' },
-  { name: 'Groq / Llama 3.1', color: '#60a5fa' },
-  { name: 'Tavily API', color: '#34d399' },
-  { name: 'FastAPI', color: '#f59e0b' },
-  { name: 'ChromaDB', color: '#f472b6' },
-  { name: 'React + TypeScript', color: '#60a5fa' },
-  { name: 'PyMuPDF', color: '#a78bfa' },
-  { name: 'BeautifulSoup', color: '#34d399' },
+const examples = [
+  'Transformer architecture in NLP',
+  'CRISPR gene editing 2024',
+  'Quantum computing applications',
+  'LLMs in medical diagnosis',
 ]
 
 export default function HomePage() {
   const navigate = useNavigate()
 
   return (
-    <div className="relative overflow-x-hidden">
-      {/* Background orbs */}
-      <div className="orb w-[600px] h-[600px] bg-purple-600 -top-64 -left-32 animate-pulse-glow" />
-      <div className="orb w-[500px] h-[500px] bg-blue-600 top-1/2 -right-48 animate-pulse-glow" style={{ animationDelay: '1.5s' }} />
-      <div className="orb w-[400px] h-[400px] bg-violet-700 bottom-0 left-1/2 animate-pulse-glow" style={{ animationDelay: '3s' }} />
+    <div className="relative bg-grid" style={{ background: '#0a0d14' }}>
+      {/* Ambient glow blobs */}
+      <div className="amber-glow w-[700px] h-[400px] top-0 left-1/2 -translate-x-1/2 -translate-y-1/2" />
+      <div className="amber-glow w-[500px] h-[500px] bottom-0 right-0 translate-x-1/3"
+        style={{ animationDelay: '3s', background: 'radial-gradient(circle, rgba(20,184,166,0.06), transparent 70%)' }} />
 
-      {/* Hero Section */}
-      <section className="relative max-w-7xl mx-auto px-6 pt-24 pb-20 text-center">
+      {/* ── HERO ── */}
+      <section className="relative max-w-6xl mx-auto px-6 pt-20 pb-16 z-10">
         {/* Eyebrow */}
-        <div className="inline-flex items-center gap-2 mb-8 px-4 py-2 rounded-full text-sm font-medium"
-          style={{ background: 'rgba(139, 92, 246, 0.08)', border: '1px solid rgba(139, 92, 246, 0.2)', color: '#c084fc' }}>
-          <Zap size={13} className="text-purple-400" />
-          Agentic AI Pipeline · LangGraph + Groq + Tavily
+        <div className="flex justify-center mb-8">
+          <div className="tag-amber">
+            <Zap size={11} />
+            Autonomous AI Research Agent · LangGraph Pipeline
+          </div>
         </div>
 
         {/* Headline */}
-        <h1 className="text-6xl md:text-7xl font-black leading-[1.05] tracking-tight mb-7">
-          <span className="text-white">Autonomous</span>
-          <br />
-          <span className="gradient-text">Research Intelligence</span>
+        <h1 className="text-center text-[60px] md:text-[72px] font-black leading-[1.0] tracking-tight mb-6">
+          <span className="text-white">Research, </span>
+          <span className="headline-gradient">automated.</span>
         </h1>
 
-        <p className="text-xl text-gray-400 max-w-2xl mx-auto mb-10 leading-relaxed font-light">
-          Enter any topic. ResearchPilot's multi-agent pipeline autonomously searches,
-          fetches, extracts insights and delivers a comprehensive cited research report —
-          with iterative human refinement.
+        <p className="text-center text-lg max-w-xl mx-auto mb-10 leading-relaxed" style={{ color: '#8892aa' }}>
+          Enter any topic. ResearchPilot searches the web, fetches sources,
+          extracts insights via LLM, and delivers a comprehensive, cited research report — in under 60 seconds.
         </p>
 
         {/* CTAs */}
-        <div className="flex items-center justify-center gap-4 flex-wrap mb-16">
+        <div className="flex items-center justify-center gap-3 mb-14 flex-wrap">
           <button
             onClick={() => navigate('/research')}
-            className="btn-primary flex items-center gap-3 px-8 py-4 text-base"
+            className="btn-primary px-7 py-3.5 text-sm"
           >
-            <Search size={18} />
+            <Search size={15} />
             Start Researching
-            <ArrowRight size={16} className="opacity-70" />
+            <ArrowRight size={14} />
           </button>
           <button
             onClick={() => navigate('/history')}
-            className="btn-secondary flex items-center gap-2 px-6 py-4 text-base"
+            className="btn-ghost px-6 py-3.5 text-sm"
           >
-            <Database size={16} />
-            View History
+            <Database size={14} />
+            View past sessions
           </button>
         </div>
 
-        {/* Stats row */}
-        <div className="grid grid-cols-3 md:grid-cols-3 gap-4 max-w-xl mx-auto mb-20">
-          {[
-            { value: '12+', label: 'Sources per run' },
-            { value: '5', label: 'Search queries' },
-            { value: '<60s', label: 'Report time' },
-          ].map(({ value, label }) => (
-            <div key={label} className="glass rounded-2xl p-4 shine">
-              <div className="text-2xl font-bold gradient-text-purple mb-1">{value}</div>
-              <div className="text-xs text-gray-500">{label}</div>
-            </div>
+        {/* Example topics */}
+        <div className="flex items-center justify-center gap-2 flex-wrap mb-16">
+          <span className="text-xs mr-1" style={{ color: '#4a5570' }}>Try:</span>
+          {examples.map(ex => (
+            <button key={ex} onClick={() => navigate('/research')} className="tag-neutral text-xs">
+              {ex}
+            </button>
           ))}
         </div>
 
-        {/* Pipeline visualization */}
-        <div className="relative max-w-5xl mx-auto">
-          <h2 className="text-xs font-semibold uppercase tracking-[0.15em] text-gray-600 mb-8">
-            Agentic Pipeline
-          </h2>
-          <div className="flex items-center justify-center gap-0 flex-wrap">
-            {pipeline.map((step, i) => {
-              const Icon = step.icon
-              return (
-                <div key={step.label} className="flex items-center">
-                  <div className="flex flex-col items-center gap-2 group">
-                    <div className="relative w-11 h-11 rounded-xl flex items-center justify-center transition-all duration-300"
-                      style={{
-                        background: `rgba(${step.color === '#a78bfa' ? '139,92,246' : step.color === '#60a5fa' ? '59,130,246' : step.color === '#34d399' ? '16,185,129' : step.color === '#f59e0b' ? '245,158,11' : '244,114,182'},0.1)`,
-                        border: `1.5px solid ${step.color}30`
-                      }}>
-                      <Icon size={18} style={{ color: step.color }} />
-                    </div>
-                    <span className="text-[10px] text-gray-500 font-medium text-center max-w-[72px] leading-tight">{step.label}</span>
+        {/* Stats row */}
+        <div className="grid grid-cols-3 gap-3 max-w-lg mx-auto">
+          {[
+            { value: '12+', label: 'Sources per run', icon: Globe },
+            { value: '5', label: 'Search queries', icon: Search },
+            { value: '<60s', label: 'Time to report', icon: Zap },
+          ].map(({ value, label, icon: Icon }) => (
+            <div key={label} className="card p-4 text-center">
+              <div className="text-2xl font-black mb-1" style={{ color: '#f59e0b' }}>{value}</div>
+              <div className="text-xs flex items-center justify-center gap-1.5" style={{ color: '#4a5570' }}>
+                <Icon size={11} />
+                {label}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* ── PIPELINE DIAGRAM ── */}
+      <section className="relative max-w-6xl mx-auto px-6 py-16 z-10">
+        <div className="card p-8">
+          <div className="text-center mb-10">
+            <div className="flex items-center justify-center gap-2 mb-2">
+              <Layers size={14} style={{ color: '#f59e0b' }} />
+              <span className="text-xs font-semibold uppercase tracking-[0.12em]" style={{ color: '#f59e0b' }}>Agentic Pipeline</span>
+            </div>
+            <h2 className="text-xl font-bold text-white">How ResearchPilot works</h2>
+          </div>
+
+          <div className="flex items-start justify-center gap-0 flex-wrap md:flex-nowrap">
+            {pipeline.map((step, i) => (
+              <div key={step.num} className="flex items-start">
+                <div className="flex flex-col items-center gap-2 px-3 py-2 group">
+                  <div className="w-9 h-9 rounded-xl flex items-center justify-center text-xs font-bold transition-all duration-300 group-hover:scale-110"
+                    style={{
+                      background: 'rgba(245,158,11,0.08)',
+                      border: '1.5px solid rgba(245,158,11,0.2)',
+                      color: '#f59e0b',
+                    }}>
+                    {step.num}
                   </div>
-                  {i < pipeline.length - 1 && (
-                    <div className="flex items-center justify-center w-8 mb-5">
-                      <div className="w-6 h-px bg-gradient-to-r from-purple-500/30 to-blue-500/30" />
-                    </div>
-                  )}
+                  <div className="text-center">
+                    <div className="text-xs font-semibold text-white whitespace-nowrap">{step.label}</div>
+                    <div className="text-[10px] mt-0.5 whitespace-nowrap" style={{ color: '#4a5570' }}>{step.sub}</div>
+                  </div>
                 </div>
-              )
-            })}
+                {i < pipeline.length - 1 && (
+                  <div className="flex items-start pt-[22px]">
+                    <ChevronRight size={14} style={{ color: 'rgba(245,158,11,0.25)' }} />
+                  </div>
+                )}
+              </div>
+            ))}
           </div>
         </div>
       </section>
 
-      {/* Features Grid */}
-      <section className="relative max-w-7xl mx-auto px-6 py-20">
-        <div className="text-center mb-14">
-          <h2 className="text-3xl font-bold text-white mb-4">Built for depth, not shortcuts</h2>
-          <p className="text-gray-500 max-w-lg mx-auto text-sm">Every component of the pipeline is purpose-built for research quality.</p>
+      {/* ── FEATURES ── */}
+      <section className="relative max-w-6xl mx-auto px-6 pb-16 z-10">
+        <div className="text-center mb-10">
+          <h2 className="text-2xl font-bold text-white mb-2">Built for research depth</h2>
+          <p className="text-sm" style={{ color: '#4a5570' }}>
+            Every node in the pipeline is purpose-engineered for information quality.
+          </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {features.map(({ icon: Icon, title, desc, color, glow }, i) => (
-            <div
-              key={title}
-              className="glass rounded-2xl p-6 group hover:border-purple-500/20 transition-all duration-300 shine cursor-default animate-float-up"
-              style={{ animationDelay: `${i * 0.05}s` }}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+          {features.map(({ icon: Icon, title, desc, accent }, i) => (
+            <div key={title}
+              className="card p-5 group cursor-default animate-float-in"
+              style={{ animationDelay: `${i * 0.06}s` }}
               onMouseEnter={e => {
-                (e.currentTarget as HTMLElement).style.boxShadow = `0 8px 40px ${glow}, 0 2px 8px rgba(0,0,0,0.3)`
+                const el = e.currentTarget as HTMLElement
+                el.style.borderColor = `${accent}25`
+                el.style.boxShadow = `0 4px 30px ${accent}10`
               }}
               onMouseLeave={e => {
-                (e.currentTarget as HTMLElement).style.boxShadow = ''
+                const el = e.currentTarget as HTMLElement
+                el.style.borderColor = ''
+                el.style.boxShadow = ''
               }}
             >
-              <div className={`w-10 h-10 rounded-xl flex items-center justify-center mb-5 bg-gradient-to-br ${color} opacity-90`}>
-                <Icon size={18} className="text-white" />
+              <div className="flex items-center gap-3 mb-3">
+                <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
+                  style={{ background: `${accent}12`, border: `1.5px solid ${accent}25` }}>
+                  <Icon size={15} style={{ color: accent }} />
+                </div>
+                <h3 className="text-sm font-semibold text-white">{title}</h3>
               </div>
-              <h3 className="text-white font-semibold mb-2 text-sm">{title}</h3>
-              <p className="text-gray-500 text-sm leading-relaxed">{desc}</p>
+              <p className="text-xs leading-relaxed" style={{ color: '#8892aa' }}>{desc}</p>
             </div>
           ))}
         </div>
       </section>
 
-      {/* Tech Stack */}
-      <section className="relative max-w-7xl mx-auto px-6 pb-24">
-        <div className="glass rounded-2xl p-8 text-center">
-          <h3 className="text-sm font-semibold uppercase tracking-widest text-gray-600 mb-6">Tech Stack</h3>
-          <div className="flex items-center justify-center flex-wrap gap-2">
-            {techStack.map(({ name, color }) => (
-              <span key={name} className="tech-badge" style={{ cursor: 'default' }}>
-                <span className="w-1.5 h-1.5 rounded-full" style={{ background: color }} />
-                {name}
-              </span>
+      {/* ── TECH STACK ── */}
+      <section className="relative max-w-6xl mx-auto px-6 pb-24 z-10">
+        <div className="card-elevated p-6">
+          <div className="flex items-center gap-2 mb-5">
+            <BookOpen size={13} style={{ color: '#f59e0b' }} />
+            <span className="text-xs font-semibold uppercase tracking-widest" style={{ color: '#4a5570' }}>
+              Technology Stack
+            </span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {stack.map(({ name, group }) => (
+              <div key={name} className="flex items-center gap-2 p-2.5 rounded-lg transition-colors duration-200"
+                style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.05)' }}
+                onMouseEnter={e => {
+                  (e.currentTarget as HTMLElement).style.background = 'rgba(245,158,11,0.05)'
+                  ;(e.currentTarget as HTMLElement).style.borderColor = 'rgba(245,158,11,0.12)'
+                }}
+                onMouseLeave={e => {
+                  (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.02)'
+                  ;(e.currentTarget as HTMLElement).style.borderColor = 'rgba(255,255,255,0.05)'
+                }}
+              >
+                <div className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: '#f59e0b' }} />
+                <div>
+                  <div className="text-xs font-medium text-white">{name}</div>
+                  <div className="text-[10px]" style={{ color: '#4a5570' }}>{group}</div>
+                </div>
+              </div>
             ))}
           </div>
         </div>

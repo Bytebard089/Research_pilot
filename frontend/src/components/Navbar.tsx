@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router-dom'
-import { Search, History, Home } from 'lucide-react'
+import { Search, History, Home, BookOpen } from 'lucide-react'
 
 export default function Navbar() {
   const location = useLocation()
@@ -10,68 +10,62 @@ export default function Navbar() {
   ]
 
   return (
-    <nav className="sticky top-0 z-50 border-b border-white/[0.06]"
-      style={{ background: 'rgba(6, 6, 17, 0.85)', backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)' }}>
-      <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
+    <nav style={{
+      background: 'rgba(10, 13, 20, 0.9)',
+      backdropFilter: 'blur(16px)',
+      WebkitBackdropFilter: 'blur(16px)',
+      borderBottom: '1px solid rgba(255,255,255,0.06)',
+      position: 'sticky',
+      top: 0,
+      zIndex: 50,
+    }}>
+      <div className="max-w-7xl mx-auto px-6 py-3.5 flex items-center justify-between">
+
         {/* Logo */}
         <Link to="/" className="flex items-center gap-3 group">
-          <div className="relative w-8 h-8 flex items-center justify-center">
-            <div className="absolute inset-0 rounded-lg bg-gradient-to-br from-purple-500 to-blue-500 opacity-20 group-hover:opacity-30 transition-opacity" />
-            <div className="absolute inset-0 rounded-lg border border-purple-500/30 group-hover:border-purple-400/50 transition-colors" />
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" className="relative z-10">
-              <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"
-                stroke="url(#navGrad)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-              <defs>
-                <linearGradient id="navGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#a78bfa" />
-                  <stop offset="100%" stopColor="#60a5fa" />
-                </linearGradient>
-              </defs>
-            </svg>
+          <div className="relative w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
+            style={{ background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.25)' }}>
+            <BookOpen size={15} className="text-amber" style={{ color: '#f59e0b' }} />
           </div>
-          <div className="flex items-baseline gap-0.5">
-            <span className="text-lg font-bold text-white tracking-tight">Research</span>
-            <span className="text-lg font-bold tracking-tight" style={{
-              background: 'linear-gradient(135deg, #a78bfa, #60a5fa)',
-              WebkitBackgroundClip: 'text',
-              WebkitTextFillColor: 'transparent',
-              backgroundClip: 'text'
-            }}>Pilot</span>
+          <div className="flex items-baseline">
+            <span className="text-[17px] font-bold text-white tracking-tight">Research</span>
+            <span className="text-[17px] font-bold tracking-tight" style={{ color: '#f59e0b' }}>Pilot</span>
           </div>
         </Link>
 
-        {/* Nav links */}
-        <div className="flex items-center gap-1">
+        {/* Nav Links */}
+        <div className="flex items-center gap-0.5">
           {links.map(({ to, label, icon: Icon }) => {
             const isActive = location.pathname === to
             return (
               <Link
                 key={to}
                 to={to}
-                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 ${
-                  isActive
-                    ? 'text-purple-300'
-                    : 'text-gray-400 hover:text-white'
-                }`}
-                style={isActive ? {
-                  background: 'rgba(139, 92, 246, 0.12)',
-                  border: '1px solid rgba(139, 92, 246, 0.2)'
-                } : {
-                  border: '1px solid transparent'
+                className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200"
+                style={{
+                  color: isActive ? '#f59e0b' : 'rgba(255,255,255,0.45)',
+                  background: isActive ? 'rgba(245,158,11,0.08)' : 'transparent',
+                  border: isActive ? '1px solid rgba(245,158,11,0.15)' : '1px solid transparent',
+                }}
+                onMouseEnter={e => {
+                  if (!isActive) (e.currentTarget as HTMLElement).style.color = 'rgba(255,255,255,0.8)'
+                }}
+                onMouseLeave={e => {
+                  if (!isActive) (e.currentTarget as HTMLElement).style.color = 'rgba(255,255,255,0.45)'
                 }}
               >
-                <Icon size={15} />
+                <Icon size={14} />
                 {label}
               </Link>
             )
           })}
         </div>
 
-        {/* Right badge */}
+        {/* Status */}
         <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full text-xs"
-          style={{ background: 'rgba(139, 92, 246, 0.08)', border: '1px solid rgba(139, 92, 246, 0.15)' }}>
-          <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse" />
-          <span className="text-gray-400 font-medium">Powered by Groq + LangGraph</span>
+          style={{ background: 'rgba(20,184,166,0.07)', border: '1px solid rgba(20,184,166,0.15)', color: '#14b8a6' }}>
+          <span className="w-1.5 h-1.5 rounded-full bg-teal-400 animate-pulse" style={{ background: '#14b8a6' }} />
+          <span className="font-medium">Llama 3.1 · Groq</span>
         </div>
       </div>
     </nav>
