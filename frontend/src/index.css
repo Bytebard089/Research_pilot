@@ -1,0 +1,17 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-gray-950 text-gray-100 font-sans antialiased;
+  }
+}
+
+.prose-research {
+  @apply prose prose-invert prose-headings:text-sky-400 prose-a:text-sky-400 prose-code:text-sky-300 max-w-none;
+}
+
+.glass {
+  @apply bg-white/5 backdrop-blur-sm border border-white/10;
+}
