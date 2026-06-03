@@ -37,25 +37,47 @@ class MemoryManager:
 
     def store_insights(self, session_id: str, insights: List[dict]):
         try:
+            import json
             for i, insight in enumerate(insights):
                 doc_id = f"{session_id}_insight_{i}"
                 self.insights_collection.upsert(
                     ids=[doc_id],
-                    documents=[insight.get("content", "")],
+                    documents=[json.dumps(insight)],
                     metadatas=[{
                         "session_id": session_id,
-                        "source": insight.get("source", ""),
+                        "source": insight.get("url", ""),
                         "title": insight.get("title", "")
                     }]
                 )
         except Exception as e:
             print(f"Insight store error: {e}")
 
+    def get_insights_by_session(self, session_id: str) -> List[dict]:
+        try:
+            import json
+            results = self.insights_collection.get(
+                where={"session_id": session_id}
+            )
+            insights = []
+            if results and results.get("documents"):
+                for doc in results["documents"]:
+                    try:
+                        insights.append(json.loads(doc))
+                    except Exception:
+                        pass
+            return insights
+        except Exception as e:
+            print(f"Get insights error: {e}")
+            return []
+
     def get_related_sessions(self, topic: str, n_results: int = 3) -> List[dict]:
         try:
+            count = self.sessions_collection.count()
+            if count == 0:
+                return []
             results = self.sessions_collection.query(
                 query_texts=[topic],
-                n_results=min(n_results, self.sessions_collection.count())
+                n_results=min(n_results, count)
             )
             if not results["documents"][0]:
                 return []

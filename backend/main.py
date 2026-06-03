@@ -91,12 +91,16 @@ async def submit_feedback(request: FeedbackRequest):
         restored = memory_manager.get_session_by_id(request.session_id)
         if not restored:
             raise HTTPException(status_code=404, detail="Session not found")
+        
+        # Load stored insights for context
+        insights = memory_manager.get_insights_by_session(request.session_id)
+        
         sessions[request.session_id] = {
             "topic": restored.get("topic", ""),
             "search_queries": [],
             "search_results": [],
             "fetched_content": [],
-            "insights": [],
+            "insights": insights,
             "report": restored.get("report", ""),
             "feedback": None,
             "refined_report": None,

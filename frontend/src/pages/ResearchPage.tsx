@@ -33,22 +33,26 @@ export default function ResearchPage() {
     setResult(null)
     setShowRefined(false)
 
+    let interval: any
     try {
       const stages: Stage[] = ['searching', 'fetching', 'extracting', 'generating']
       let stageIdx = 0
-      const interval = setInterval(() => {
+      interval = setInterval(() => {
         stageIdx++
         if (stageIdx < stages.length) setStage(stages[stageIdx])
       }, 8000)
 
       const res = await startResearch(topic)
-      clearInterval(interval)
       setResult(res)
       setStage('done')
       toast.success('Research complete!')
     } catch (e: any) {
       setStage('error')
       toast.error(e.response?.data?.detail || 'Research failed')
+    } finally {
+      if (interval) {
+        clearInterval(interval)
+      }
     }
   }
 
