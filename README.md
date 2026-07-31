@@ -1,4 +1,4 @@
-# 🚀 ResearchPilot — Autonomous AI Research Assistant
+# ResearchPilot — Autonomous AI Research Assistant
 
 > An agentic AI system that autonomously searches the web, fetches sources, extracts insights, and generates comprehensive cited research reports — with human-in-the-loop refinement.
 
@@ -8,7 +8,7 @@
 
 ---
 
-## 🧠 Architecture
+## Architecture
 
 ```
 Topic Input
@@ -32,7 +32,7 @@ Export (Markdown download)
 
 ---
 
-## 🛠️ Tech Stack
+## Tech Stack
 
 | Layer | Technology |
 |---|---|
@@ -50,7 +50,7 @@ Export (Markdown download)
 
 ---
 
-## 🚀 Local Setup
+## Local Setup
 
 ### Prerequisites
 - Python 3.11+
@@ -82,7 +82,7 @@ Open [http://localhost:5173](http://localhost:5173)
 
 ---
 
-## 🐳 Docker
+## Docker
 
 ```bash
 cd backend
@@ -95,7 +95,7 @@ docker run -p 8000:8000 \
 
 ---
 
-## 📡 API Endpoints
+## API Endpoints
 
 | Method | Endpoint | Description |
 |---|---|---|
@@ -107,7 +107,7 @@ docker run -p 8000:8000 \
 
 ---
 
-## 🔄 LangGraph Pipeline
+## LangGraph Pipeline
 
 The pipeline uses two separate graphs:
 
@@ -125,7 +125,7 @@ State is passed through `ResearchState` TypedDict across all nodes, enabling cle
 
 ---
 
-## 💾 Memory System
+##  Memory System
 
 ChromaDB stores:
 - **Session reports** — full research reports with topic metadata
@@ -135,7 +135,7 @@ On each new research request, the system queries ChromaDB for semantically simil
 
 ---
 
-## 🌟 Key Features
+##  Key Features
 
 - **Autonomous web research** — no manual source selection
 - **PDF support** — fetches and parses academic papers
@@ -146,7 +146,7 @@ On each new research request, the system queries ChromaDB for semantically simil
 
 ---
 
-## 👩‍💻 Built By
+## Built By
 
 **Isha Tomar** — 2nd year B.Tech CS student building production AI systems.
 
