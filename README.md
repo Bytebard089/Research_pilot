@@ -4,7 +4,8 @@
 
 [![CI/CD](https://github.com/yourusername/researchpilot/actions/workflows/ci.yml/badge.svg)](https://github.com/yourusername/researchpilot/actions)
 
-**Live Demo:** [researchpilot.vercel.app]
+**Live Demo:** [researchpilot.vercel.app](https://researchpilot.vercel.app)
+
 ---
 
 ## 🧠 Architecture
@@ -144,3 +145,11 @@ On each new research request, the system queries ChromaDB for semantically simil
 - **Markdown export** — download complete reports
 
 ---
+
+## 👩‍💻 Built By
+
+**Isha Tomar** — 2nd year B.Tech CS student building production AI systems.
+
+- GitHub: [github.com/Bytebard089](https://github.com/Bytebard089)
+- HireLoop: [hire-loop-lac.vercel.app](https://hire-loop-lac.vercel.app)
+- ChurnGuard: [churnguard-ten.vercel.app](https://churnguard-ten.vercel.app)
