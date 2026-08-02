@@ -2,8 +2,6 @@
 
 > An agentic AI system that autonomously searches the web, fetches sources, extracts insights, and generates comprehensive cited research reports — with human-in-the-loop refinement.
 
-[![CI/CD](https://github.com/yourusername/researchpilot/actions/workflows/ci.yml/badge.svg)](https://github.com/yourusername/researchpilot/actions)
-
 **Live Demo:** [researchpilot.vercel.app](https://researchpilot.vercel.app)
 
 ---
@@ -55,8 +53,8 @@ Export (Markdown download)
 ### Prerequisites
 - Python 3.11+
 - Node.js 20+
-- Groq API key (free at [console.groq.com](https://console.groq.com))
-- Tavily API key (free tier at [tavily.com](https://tavily.com))
+- Groq API key 
+- Tavily API key 
 
 ### Backend
 
@@ -145,11 +143,3 @@ On each new research request, the system queries ChromaDB for semantically simil
 - **Markdown export** — download complete reports
 
 ---
-
-## Built By
-
-**Isha Tomar** — 2nd year B.Tech CS student building production AI systems.
-
-- GitHub: [github.com/Bytebard089](https://github.com/Bytebard089)
-- HireLoop: [hire-loop-lac.vercel.app](https://hire-loop-lac.vercel.app)
-- ChurnGuard: [churnguard-ten.vercel.app](https://churnguard-ten.vercel.app)
