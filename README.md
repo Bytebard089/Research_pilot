@@ -1,145 +1,72 @@
-# ResearchPilot — Autonomous AI Research Assistant
+# ResearchPilot
 
-> An agentic AI system that autonomously searches the web, fetches sources, extracts insights, and generates comprehensive cited research reports — with human-in-the-loop refinement.
+Ask a question and get a short research report you can check. Click any sentence to see the passage it came from, marked on the page it was copied from.
 
-**Live Demo:** [researchpilot.vercel.app](https://researchpilot.vercel.app)
+**Try it:** [research-pilot-ivory.vercel.app](https://research-pilot-ivory.vercel.app). The server sleeps when nobody uses it, so the first visit can take a minute.
 
----
+## Why
 
-## Architecture
+AI reports read well even when they are wrong, and a list of links at the bottom doesn't tell you which sentence to doubt. ResearchPilot ties each sentence to the text behind it and marks the ones its sources don't back.
+
+## How it works
 
 ```
-Topic Input
-    ↓
-Web Searcher (Tavily API — 5 queries, 12+ sources)
-    ↓
-Paper Fetcher (HTML + PDF parsing via BeautifulSoup + PyMuPDF)
-    ↓
-Insight Extractor (Groq/Llama-3.1 — key points, stats, conclusions)
-    ↓
-Report Generator (Structured Markdown with citations)
-    ↓
-Human Feedback Loop
-    ↓
-Refiner (LLM re-runs with feedback context)
-    ↓
-Export (Markdown download)
+topic
+  → search   writes search queries and finds pages (Tavily)
+  → read     downloads up to five web pages or PDFs
+  → pick     finds the closest passages by meaning, then the model drops the irrelevant ones
+  → write    drafts the report, each sentence listing the passages it used
+  → check    compares every sentence with its passages
 ```
 
-**Memory:** ChromaDB stores all sessions with all-MiniLM-L6-v2 embeddings for semantic retrieval of related past research.
+The steps are a LangGraph graph. The server sends each event to the browser as it happens, so the progress you see is what the server is doing.
 
----
+**The check has two parts.** The model judges whether the cited passages state the sentence. Then plain code looks for every number in the sentence, because a wrong figure is easy for a model to miss. If the check can't run, the report says so.
 
-## Tech Stack
+**Asking for changes** rewrites the report from the same passages and checks it again. Earlier versions are kept.
 
-| Layer | Technology |
+## What it can't do
+
+- The checker is an AI and makes mistakes. The marked passage is there so you can judge for yourself.
+- "Backed by the source" means the page says it. The page can still be wrong.
+- It reads the first 8,000 characters of each page and the first ten pages of a PDF.
+- Free limits: 10 reports a day in total and 3 per visitor. One runs at a time.
+- Reports are stored in your browser only. Clearing its data deletes them.
+
+## Built with
+
+| Part | Choice |
 |---|---|
-| Agentic Pipeline | LangGraph |
-| LLM | Groq (Llama-3.1-8b-instant) |
-| Web Search | Tavily API |
-| PDF Parsing | PyMuPDF (fitz) |
-| HTML Parsing | BeautifulSoup4 |
-| Vector Memory | ChromaDB + all-MiniLM-L6-v2 |
-| Backend | FastAPI + Python |
-| Frontend | React + TypeScript + Tailwind |
-| Containerization | Docker |
-| CI/CD | GitHub Actions |
-| Deploy | Vercel (frontend) + Render (backend) |
+| Steps | LangGraph |
+| Model | `openai/gpt-oss-20b` on Groq, with strict JSON output |
+| Search | Tavily |
+| Passage search | ChromaDB in memory, with all-MiniLM-L6-v2 on ONNX Runtime |
+| Server | FastAPI |
+| Site | React, TypeScript, Tailwind, Vite |
 
----
+The embedding model runs on ONNX Runtime instead of PyTorch so that the server fits in 512 MB.
 
-## Local Setup
+## Run it
 
-### Prerequisites
-- Python 3.11+
-- Node.js 20+
-- Groq API key 
-- Tavily API key 
-
-### Backend
+You need Python 3.11, Node 22, a [Groq key](https://console.groq.com) and a [Tavily key](https://tavily.com).
 
 ```bash
 cd backend
-pip install -r requirements.txt
-cp .env.example .env
-# Add your API keys to .env
-python main.py
+python3.11 -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+cp .env.example .env    # add your keys
+uvicorn main:app --reload
 ```
-
-### Frontend
 
 ```bash
 cd frontend
 npm install
 cp .env.example .env
-# Set VITE_API_URL=http://localhost:8000
 npm run dev
 ```
 
-Open [http://localhost:5173](http://localhost:5173)
-
----
-
-## Docker
+The tests use stand-ins for Groq, Tavily and the web, so they need no keys:
 
 ```bash
-cd backend
-docker build -t researchpilot-backend .
-docker run -p 8000:8000 \
-  -e GROQ_API_KEY=your_key \
-  -e TAVILY_API_KEY=your_key \
-  researchpilot-backend
+cd backend && pytest
 ```
-
----
-
-## API Endpoints
-
-| Method | Endpoint | Description |
-|---|---|---|
-| POST | `/api/research` | Start new research session |
-| POST | `/api/feedback` | Submit feedback to refine report |
-| GET | `/api/session/{id}` | Get session status |
-| GET | `/api/sessions/history` | Get all past sessions |
-| GET | `/api/download/{id}` | Download report as Markdown |
-
----
-
-## LangGraph Pipeline
-
-The pipeline uses two separate graphs:
-
-**Research Graph** (5 nodes):
-```
-web_searcher → paper_fetcher → insight_extractor → report_generator → END
-```
-
-**Refine Graph** (1 node):
-```
-refiner → END
-```
-
-State is passed through `ResearchState` TypedDict across all nodes, enabling clean separation of concerns and easy debugging.
-
----
-
-##  Memory System
-
-ChromaDB stores:
-- **Session reports** — full research reports with topic metadata
-- **Extracted insights** — individual source insights per session
-
-On each new research request, the system queries ChromaDB for semantically similar past sessions and passes them as context to the LLM — enabling cross-session knowledge building.
-
----
-
-##  Key Features
-
-- **Autonomous web research** — no manual source selection
-- **PDF support** — fetches and parses academic papers
-- **Human-in-the-loop refinement** — natural language feedback improves reports iteratively
-- **Persistent memory** — learns from past research sessions
-- **Full citations** — every claim linked to source
-- **Markdown export** — download complete reports
-
----
