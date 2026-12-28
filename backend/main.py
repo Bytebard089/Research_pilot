@@ -1,204 +1,115 @@
-from fastapi import FastAPI, HTTPException, BackgroundTasks
+import json
+import os
+import threading
+from typing import Iterator
+
+from dotenv import load_dotenv
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
-from dotenv import load_dotenv
-import os
-import uuid
-import json
-import asyncio
-from typing import Dict
-from datetime import datetime
 
 load_dotenv()
 
-from core.state import ResearchRequest, FeedbackRequest, ResearchResponse, ResearchState
-from core.graph import research_graph, refine_graph
-from core.memory import memory_manager
+from core.errors import ResearchError
+from core.graph import refine_graph, research_graph
+from core.limits import DailyLimit, from_env
+from core.state import FeedbackRequest, ResearchRequest
 
-app = FastAPI(title="ResearchPilot API", version="1.0.0")
+app = FastAPI(title="ResearchPilot API", version="2.0.0")
 
-# Configure CORS origins
-origins = [
-    os.getenv("FRONTEND_URL", "http://localhost:5173"),
-    "http://localhost:5173",
-    "http://localhost:3000",
-    "http://127.0.0.1:5173",
-]
-allowed_origins_env = os.getenv("ALLOWED_ORIGINS")
-if allowed_origins_env:
-    origins.extend([o.strip() for o in allowed_origins_env.split(",") if o.strip()])
+origins = {os.getenv("FRONTEND_URL", "http://localhost:5173"), "http://localhost:5173", "http://127.0.0.1:5173"}
+origins |= {o.strip() for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip()}
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=origins,
-    allow_origin_regex=r"https://.*\.vercel\.app",
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=sorted(origins),
+    allow_origin_regex=r"https://research-pilot-[a-z0-9-]+\.vercel\.app",
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
 )
 
-# In-memory session store
-sessions: Dict[str, ResearchState] = {}
+runs = DailyLimit(from_env("RUNS_PER_DAY", 10), from_env("RUNS_PER_VISITOR", 3), "reports")
+revisions = DailyLimit(from_env("REVISIONS_PER_DAY", 20), from_env("REVISIONS_PER_VISITOR", 6), "revisions")
+# One run at a time: a second one could push a 512 MB server out of memory.
+working = threading.Semaphore(1)
+
+
+def visitor(request: Request) -> str:
+    # Render sits behind Cloudflare, which sets this header itself and overwrites a forged one.
+    if os.getenv("RENDER") and request.headers.get("cf-connecting-ip"):
+        return request.headers["cf-connecting-ip"]
+    return request.client.host if request.client else "unknown"
+
+
+def line(event: dict) -> str:
+    return json.dumps(event, ensure_ascii=False) + "\n"
+
+
+def events(graph, state: dict, limit: DailyLimit, who: str) -> Iterator[str]:
+    """Run a graph and send one JSON line per event as it happens."""
+    # Taken here, not in the endpoint: if the visitor leaves before the stream starts,
+    # nothing would ever give the lock back.
+    if not working.acquire(blocking=False):
+        yield line({"type": "error", "message": "Someone else's report is being written right now. Please try again in a minute."})
+        return
+    try:
+        limit.take(who)
+        final = state
+        for mode, data in graph.stream(state, stream_mode=["custom", "values"]):
+            if mode == "custom":
+                yield line(data)
+            else:
+                final = data
+        result = {"type": "result", "report": final["report"]}
+        if final.get("sources"):
+            result["sources"] = final["sources"]
+            result["passages"] = [
+                {k: p[k] for k in ("id", "source", "title", "text", "before", "after")} for p in final["passages"]
+            ]
+        yield line(result)
+    except ResearchError as error:
+        yield line({"type": "error", "message": str(error)})
+    except Exception as error:
+        print(f"[API] {type(error).__name__}: {error}")
+        yield line({"type": "error", "message": "Something went wrong on the server. Please try again."})
+    finally:
+        working.release()
+
+
+def stream(graph, state: dict, limit: DailyLimit, who: str) -> StreamingResponse:
+    return StreamingResponse(
+        events(graph, state, limit, who),
+        media_type="application/x-ndjson",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )
+
 
 @app.get("/")
 def root():
-    return {"status": "ResearchPilot API running", "version": "1.0.0"}
+    return {"status": "ResearchPilot API running", "version": app.version}
+
 
 @app.get("/health")
 def health():
-    return {"status": "healthy", "timestamp": datetime.now().isoformat()}
-
-@app.post("/api/research", response_model=ResearchResponse)
-async def start_research(request: ResearchRequest):
-    session_id = request.session_id or str(uuid.uuid4())
-
-    initial_state: ResearchState = {
-        "topic": request.topic,
-        "search_queries": [],
-        "search_results": [],
-        "fetched_content": [],
-        "insights": [],
-        "report": "",
-        "feedback": None,
-        "refined_report": None,
-        "session_id": session_id,
-        "iteration": 0,
-        "status": "starting",
-        "error": None,
-        "trace": []
-    }
-
-    sessions[session_id] = initial_state
-
-    try:
-        print(f"[API] Starting research for: {request.topic}")
-        result = research_graph.invoke(initial_state)
-        sessions[session_id] = result
-
-        sources = [
-            {"title": s.get("title", ""), "url": s.get("url", "")}
-            for s in result.get("fetched_content", [])[:10]
-        ]
-
-        return ResearchResponse(
-            session_id=session_id,
-            status="completed",
-            report=result.get("report", ""),
-            sources=sources,
-            trace=result.get("trace", [])
-        )
-    except Exception as e:
-        print(f"[API] Research error: {e}")
-        sessions[session_id]["status"] = "error"
-        sessions[session_id]["error"] = str(e)
-        raise HTTPException(status_code=500, detail=str(e))
-
-@app.post("/api/feedback", response_model=ResearchResponse)
-async def submit_feedback(request: FeedbackRequest):
-    if request.session_id not in sessions:
-        restored = memory_manager.get_session_by_id(request.session_id)
-        if not restored:
-            raise HTTPException(status_code=404, detail="Session not found")
-        
-        # Load stored insights for context
-        insights = memory_manager.get_insights_by_session(request.session_id)
-        
-        sessions[request.session_id] = {
-            "topic": restored.get("topic", ""),
-            "search_queries": [],
-            "search_results": [],
-            "fetched_content": [],
-            "insights": insights,
-            "report": restored.get("report", ""),
-            "feedback": None,
-            "refined_report": None,
-            "session_id": request.session_id,
-            "iteration": 0,
-            "status": "restored",
-            "error": None,
-            "trace": []
-        }
-
-    session = sessions[request.session_id]
-
-    if not session.get("report"):
-        raise HTTPException(status_code=400, detail="No report to refine yet")
-
-    session["feedback"] = request.feedback
-
-    try:
-        print(f"[API] Refining report for session: {request.session_id}")
-        result = refine_graph.invoke(session)
-        sessions[request.session_id] = result
-
-        sources = [
-            {"title": s.get("title", ""), "url": s.get("url", "")}
-            for s in result.get("fetched_content", [])[:10]
-        ]
-
-        return ResearchResponse(
-            session_id=request.session_id,
-            status="refined",
-            report=result.get("report", ""),
-            refined_report=result.get("refined_report", ""),
-            sources=sources,
-            trace=result.get("trace", [])
-        )
-    except Exception as e:
-        print(f"[API] Refinement error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
-
-@app.get("/api/session/{session_id}")
-def get_session(session_id: str):
-    if session_id not in sessions:
-        raise HTTPException(status_code=404, detail="Session not found")
-    session = sessions[session_id]
     return {
-        "session_id": session_id,
-        "topic": session.get("topic", ""),
-        "status": session.get("status", ""),
-        "has_report": bool(session.get("report")),
-        "has_refined_report": bool(session.get("refined_report")),
-        "iteration": session.get("iteration", 0),
-        "sources_count": len(session.get("fetched_content", []))
+        "status": "healthy",
+        "ready": bool(os.getenv("GROQ_API_KEY") and os.getenv("TAVILY_API_KEY")),
+        "reports_left_today": runs.left(),
     }
 
-@app.get("/api/sessions/history")
-def get_history():
-    try:
-        sessions_list = memory_manager.get_all_sessions()
-        return {"sessions": sessions_list}
-    except Exception as e:
-        return {"sessions": [], "error": str(e)}
 
-@app.get("/api/download/{session_id}")
-def download_report(session_id: str, refined: bool = False):
-    if session_id not in sessions:
-        hist_sessions = memory_manager.get_all_sessions()
-        session_data = next((s for s in hist_sessions if s["session_id"] == session_id), None)
-        if not session_data:
-            raise HTTPException(status_code=404, detail="Session not found")
-        report_content = session_data.get("preview", "Report not available")
-        topic = session_data.get("topic", "research")
-    else:
-        session = sessions[session_id]
-        if refined and session.get("refined_report"):
-            report_content = session["refined_report"]
-        else:
-            report_content = session.get("report", "")
-        topic = session.get("topic", "research")
+@app.post("/api/research")
+def research(body: ResearchRequest, request: Request):
+    return stream(research_graph, {"topic": " ".join(body.topic.split())}, runs, visitor(request))
 
-    if not report_content:
-        raise HTTPException(status_code=404, detail="Report not found")
 
-    filename = f"researchpilot_{topic[:30].replace(' ', '_')}.md"
+@app.post("/api/feedback")
+def feedback(body: FeedbackRequest, request: Request):
+    state = body.model_dump()
+    return stream(refine_graph, state, revisions, visitor(request))
 
-    return StreamingResponse(
-        iter([report_content]),
-        media_type="text/markdown",
-        headers={"Content-Disposition": f"attachment; filename={filename}"}
-    )
 
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)

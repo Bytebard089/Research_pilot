@@ -1,121 +1,62 @@
-from tavily import TavilyClient
-from langchain_groq import ChatGroq
-from langchain_core.messages import HumanMessage, SystemMessage
 import os
-import json
-from core.state import ResearchState
+from datetime import datetime
 
-_tavily = None
-_llm = None
+from langgraph.types import StreamWriter
+from tavily import TavilyClient
 
-def get_clients():
-    global _tavily
-    global _llm
-    if _tavily is None:
-        _tavily = TavilyClient(api_key=os.getenv("TAVILY_API_KEY"))
-    if _llm is None:
-        _llm = ChatGroq(
-            api_key=os.getenv("GROQ_API_KEY"),
-            model="llama-3.1-8b-instant",
-            temperature=0.3
-        )
-    return _tavily, _llm
+from core.errors import ResearchError
+from core.llm import ask
+from core.state import ResearchState, SearchPlan
 
-def is_ai_transformer_topic(topic: str) -> bool:
-    lowered = topic.lower()
-    if "transformer" not in lowered:
-        return False
-    electrical_markers = ["electrical", "power", "voltage", "grid", "substation", "energy"]
-    if any(marker in lowered for marker in electrical_markers):
-        return False
-    return True
+QUERIES = 3
+MAX_RESULTS = 10
+# These need a login, so there is no page to read or check.
+SKIP = ["instagram.com", "facebook.com", "x.com", "tiktok.com", "pinterest.com", "linkedin.com"]
 
-def generate_search_queries(topic: str, related_sessions: list) -> list:
-    _, llm = get_clients()
-    context = ""
-    if related_sessions:
-        context = f"\n\nPrevious related research found: {[s['topic'] for s in related_sessions]}. Generate queries that complement this existing knowledge."
+SYSTEM = """You plan web searches for a research report.
+Write 3 short, different search queries that together cover the topic: what it is, the evidence, and the disagreements or limits.
+Keep the topic's own meaning. If a word is ambiguous, use the meaning the rest of the topic points to."""
 
-    if is_ai_transformer_topic(topic):
-        context += "\n\nInterpret 'transformers' as the NLP/AI transformer architecture from 'Attention Is All You Need', not electrical transformers."
 
-    messages = [
-        SystemMessage(content="You are a research query generator. Generate diverse, specific search queries that will find the most relevant and recent information on the given topic. Return ONLY a JSON array of strings, no other text."),
-        HumanMessage(content=f"Generate 5 specific search queries for researching: '{topic}'{context}\n\nReturn format: [\"query1\", \"query2\", \"query3\", \"query4\", \"query5\"]")
-    ]
-    response = llm.invoke(messages)
-    try:
-        content = response.content.strip()
-        if "```" in content:
-            content = content.split("```")[1].replace("json", "").strip()
-        queries = json.loads(content)
-        return queries[:5]
-    except:
-        if is_ai_transformer_topic(topic):
-            return [
-                "attention is all you need transformer architecture",
-                "transformer neural network self attention",
-                "transformer encoder decoder architecture NLP",
-                "multi head attention explanation",
-                "positional encoding in transformers"
-            ]
-        return [
-            f"{topic} overview",
-            f"{topic} latest research 2024",
-            f"{topic} key concepts",
-            f"{topic} applications",
-            f"{topic} challenges"
-        ]
+def search(query: str) -> list:
+    client = TavilyClient(api_key=os.getenv("TAVILY_API_KEY"))
+    found = client.search(query=query, max_results=5, search_depth="basic", exclude_domains=SKIP)
+    return found.get("results", [])
 
-def web_searcher_node(state: ResearchState) -> ResearchState:
-    print(f"[WebSearcher] Searching for: {state['topic']}")
 
-    tavily, _ = get_clients()
+def web_searcher_node(state: ResearchState, writer: StreamWriter) -> dict:
+    writer({"type": "step", "step": "search"})
+    plan = ask(
+        SYSTEM,
+        f"Today is {datetime.now():%d %B %Y}.\nTopic: {state['topic']}",
+        SearchPlan,
+        400,
+        lambda s: writer({"type": "wait", "seconds": s}),
+    )
+    queries = [q.strip()[:200] for q in plan.queries if q.strip()][:QUERIES] or [state["topic"]]
+    writer({"type": "queries", "queries": queries})
 
-    from core.memory import memory_manager
-    related = memory_manager.get_related_sessions(state["topic"])
-    queries = generate_search_queries(state["topic"], related)
-
-    all_results = []
-    seen_urls = set()
-
+    found, failures = {}, 0
     for query in queries:
         try:
-            results = tavily.search(
-                query=query,
-                max_results=4,
-                search_depth="advanced",
-                include_raw_content=False
-            )
-            for r in results.get("results", []):
+            for r in search(query):
                 url = r.get("url", "")
-                if url not in seen_urls:
-                    seen_urls.add(url)
-                    all_results.append({
-                        "title": r.get("title", ""),
+                if url and (url not in found or r.get("score", 0) > found[url]["score"]):
+                    found[url] = {
+                        "title": (r.get("title") or url)[:300],
                         "url": url,
-                        "content": r.get("content", ""),
+                        "snippet": r.get("content", ""),
                         "score": r.get("score", 0),
-                        "query": query
-                    })
-        except Exception as e:
-            print(f"[WebSearcher] Search error for '{query}': {e}")
+                    }
+        except Exception as error:
+            failures += 1
+            print(f"[WebSearcher] {type(error).__name__}: {error}")
 
-    all_results.sort(key=lambda x: x.get("score", 0), reverse=True)
-    top_results = all_results[:12]
+    if failures == len(queries):
+        raise ResearchError("The web search service isn't responding. Please try again later.")
+    if not found:
+        raise ResearchError("The web search found nothing on that topic. Try wording it differently.")
 
-    print(f"[WebSearcher] Found {len(top_results)} unique results")
-
-    trace = list(state.get("trace", []))
-    trace.append({
-        "step": "web_searcher",
-        "summary": f"Generated {len(queries)} queries and found {len(top_results)} sources."
-    })
-
-    return {
-        **state,
-        "search_queries": queries,
-        "search_results": top_results,
-        "status": "searching_complete",
-        "trace": trace
-    }
+    results = sorted(found.values(), key=lambda r: r["score"], reverse=True)[:MAX_RESULTS]
+    writer({"type": "found", "count": len(results)})
+    return {"queries": queries, "results": results}

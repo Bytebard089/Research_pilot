@@ -1,115 +1,109 @@
+import ipaddress
+import socket
+from concurrent.futures import ThreadPoolExecutor
+from typing import Optional
+from urllib.parse import urljoin, urlsplit
+
+import pymupdf
 import requests
 from bs4 import BeautifulSoup
-import fitz  # PyMuPDF
-import io
-from typing import Optional
+from langgraph.types import StreamWriter
+
+from core.errors import ResearchError
 from core.state import ResearchState
-import time
 
-HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
-}
+MAX_SOURCES = 5
+MAX_BYTES = 4_000_000
+MAX_HTML = 1_500_000
+MAX_TEXT = 8000
+HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; ResearchPilot/2.0)"}
 
-def fetch_url_content(url: str, timeout: int = 8) -> Optional[str]:
+
+def is_public(url: str) -> bool:
+    """False for addresses inside a private network, which a web page must not make us open."""
+    parts = urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        return False
     try:
-        response = requests.get(url, headers=HEADERS, timeout=timeout)
-        if response.status_code != 200:
+        found = socket.getaddrinfo(parts.hostname, parts.port or 443, proto=socket.IPPROTO_TCP)
+    except (OSError, ValueError):
+        return False
+    return bool(found) and all(ipaddress.ip_address(a[4][0].split("%")[0]).is_global for a in found)
+
+
+def download(url: str) -> Optional[tuple]:
+    """(content type, bytes) of a public page, following at most 3 redirects."""
+    for _ in range(4):
+        if not is_public(url):
             return None
+        with requests.get(url, headers=HEADERS, timeout=8, stream=True, allow_redirects=False) as r:
+            if r.is_redirect:
+                url = urljoin(url, r.headers["location"])
+                continue
+            if r.status_code != 200:
+                return None
+            body = bytearray()
+            for chunk in r.iter_content(65536):
+                body += chunk
+                if len(body) > MAX_BYTES:
+                    return None
+            return r.headers.get("content-type", "").lower(), bytes(body)
+    return None
 
-        content_type = response.headers.get("content-type", "")
 
-        if "pdf" in content_type or url.endswith(".pdf"):
-            return extract_pdf_text(response.content)
-        else:
-            return extract_html_text(response.text)
+def pdf_text(data: bytes) -> str:
+    with pymupdf.open(stream=data, filetype="pdf") as doc:
+        return "\n".join(doc[i].get_text() for i in range(min(10, len(doc))))
 
-    except Exception as e:
-        print(f"[PaperFetcher] Fetch error for {url}: {e}")
-        return None
 
-def extract_pdf_text(pdf_bytes: bytes) -> Optional[str]:
+def html_text(data: bytes) -> str:
+    soup = BeautifulSoup(data[:MAX_HTML], "html.parser")
+    for tag in soup(["script", "style", "nav", "footer", "header", "aside", "form", "noscript", "table"]) + soup.select("sup.reference, .noprint, .mw-editsection"):
+        tag.decompose()
+    for br in soup("br"):
+        br.replace_with(" ")
+    main = soup.find("article") or soup.find("main") or soup.body or soup
+    blocks = main.find_all(["p", "li", "blockquote"]) or [main]
+    lines = [" ".join(b.get_text().split()) for b in blocks if not b.find(["p", "li"])]
+    return "\n".join(line for line in lines if len(line) > 40)
+
+
+def read_page(url: str) -> str:
     try:
-        doc = fitz.open(stream=pdf_bytes, filetype="pdf")
-        text = ""
-        for page_num in range(min(10, len(doc))):
-            page = doc[page_num]
-            text += page.get_text()
-        doc.close()
-        return text[:8000] if text else None
-    except Exception as e:
-        print(f"[PaperFetcher] PDF parse error: {e}")
-        return None
+        page = download(url)
+        if not page:
+            return ""
+        kind, data = page
+        if "pdf" in kind or data[:5] == b"%PDF-":
+            return pdf_text(data)[:MAX_TEXT]
+        if "html" in kind or "text" in kind:
+            return html_text(data)[:MAX_TEXT]
+    except Exception as error:
+        print(f"[PaperFetcher] {type(error).__name__} for {url}")
+    return ""
 
-def extract_html_text(html: str) -> Optional[str]:
-    try:
-        soup = BeautifulSoup(html, "html.parser")
-        for tag in soup(["script", "style", "nav", "footer", "header", "aside", "ads"]):
-            tag.decompose()
-        main_content = (
-            soup.find("article") or
-            soup.find("main") or
-            soup.find(class_=["content", "article", "post", "entry"]) or
-            soup.find("body")
-        )
-        if main_content:
-            text = main_content.get_text(separator="\n", strip=True)
-        else:
-            text = soup.get_text(separator="\n", strip=True)
-        lines = [line.strip() for line in text.split("\n") if len(line.strip()) > 40]
-        return "\n".join(lines)[:8000]
-    except Exception as e:
-        print(f"[PaperFetcher] HTML parse error: {e}")
-        return None
 
-def paper_fetcher_node(state: ResearchState) -> ResearchState:
-    print(f"[PaperFetcher] Fetching content from {len(state['search_results'])} sources")
+def paper_fetcher_node(state: ResearchState, writer: StreamWriter) -> dict:
+    writer({"type": "step", "step": "read"})
+    documents = []
+    # Three at a time keeps memory low on a small server.
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        texts = pool.map(lambda r: read_page(r["url"]), state["results"][:MAX_SOURCES + 3])
+        for result, text in zip(state["results"], texts):
+            if len(documents) == MAX_SOURCES:
+                break
+            whole = len(text) > 200
+            text = text if whole else result["snippet"]
+            if len(text) < 80:
+                writer({"type": "skipped", "title": result["title"]})
+                continue
+            source = {"id": len(documents) + 1, "title": result["title"], "url": result["url"]}
+            documents.append({**source, "text": text})
+            writer({"type": "source", "source": source, "whole": whole})
 
-    fetched = []
-    fetch_count = 0
-    max_fetch = 8
-
-    for result in state["search_results"]:
-        if fetch_count >= max_fetch:
-            break
-
-        url = result.get("url", "")
-        if not url:
-            continue
-
-        content = fetch_url_content(url)
-
-        if content and len(content) > 200:
-            fetched.append({
-                "title": result.get("title", "Untitled"),
-                "url": url,
-                "content": content,
-                "snippet": result.get("content", ""),
-                "score": result.get("score", 0)
-            })
-            fetch_count += 1
-            print(f"[PaperFetcher] ✓ Fetched: {result.get('title', url)[:60]}")
-        else:
-            fetched.append({
-                "title": result.get("title", "Untitled"),
-                "url": url,
-                "content": result.get("content", ""),
-                "snippet": result.get("content", ""),
-                "score": result.get("score", 0)
-            })
-
-        time.sleep(0.3)
-
-    print(f"[PaperFetcher] Successfully fetched {len(fetched)} sources")
-
-    trace = list(state.get("trace", []))
-    trace.append({
-        "step": "paper_fetcher",
-        "summary": f"Fetched content for {len(fetched)} sources (max {max_fetch})."
-    })
-
+    if not documents:
+        raise ResearchError("None of the pages found could be read. Try wording the topic differently.")
     return {
-        **state,
-        "fetched_content": fetched,
-        "status": "fetching_complete",
-        "trace": trace
+        "documents": documents,
+        "sources": [{k: d[k] for k in ("id", "title", "url")} for d in documents],
     }
