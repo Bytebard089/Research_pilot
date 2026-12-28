@@ -1,31 +1,32 @@
-export interface ResearchResponse {
-  session_id: string
-  status: string
-  report?: string
-  refined_report?: string
-  sources?: Source[]
-  trace?: TraceEntry[]
-  error?: string
-}
+export type Status = 'supported' | 'partly' | 'unsupported' | 'uncited' | 'unchecked'
 
-export interface TraceEntry {
-  step: string
-  summary: string
-}
+export interface Source { id: number; title: string; url: string }
 
-export interface Source {
-  title: string
-  url: string
-}
+export interface Passage { id: number; source: number; title: string; text: string; before: string; after: string }
 
-export interface Session {
-  session_id: string
+export interface Sentence { text: string; passages: number[]; status: Status; reason: string }
+
+export interface Report { title: string; sections: { heading: string; sentences: Sentence[] }[] }
+
+export interface SavedReport {
+  id: string
   topic: string
-  timestamp: string
-  preview: string
+  createdAt: string
+  sources: Source[]
+  passages: Passage[]
+  /** Newest last. A revision adds one, so the earlier text is never lost. */
+  versions: { report: Report; request?: string }[]
 }
 
-export interface FeedbackRequest {
-  session_id: string
-  feedback: string
-}
+export type Step = 'search' | 'read' | 'pick' | 'write' | 'check'
+
+export type RunEvent =
+  | { type: 'step'; step: Step }
+  | { type: 'queries'; queries: string[] }
+  | { type: 'found'; count: number }
+  | { type: 'source'; source: Source; whole: boolean }
+  | { type: 'skipped'; title: string }
+  | { type: 'passages'; count: number; read: number }
+  | { type: 'wait'; seconds: number }
+  | { type: 'result'; report: Report; sources?: Source[]; passages?: Passage[] }
+  | { type: 'error'; message: string }

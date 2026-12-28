@@ -1,33 +1,21 @@
 /** @type {import('tailwindcss').Config} */
-import typography from '@tailwindcss/typography'
-
 export default {
-  content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
+  content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
-        mono: ['"JetBrains Mono"', '"Fira Code"', 'monospace'],
+        // The report speaks in the sans; words copied from a source are always in the serif.
+        sans: ['"Schibsted Grotesk"', 'system-ui', 'sans-serif'],
+        source: ['Newsreader', 'Georgia', 'serif'],
       },
       colors: {
-        amber: {
-          DEFAULT: '#f59e0b',
-          bright: '#fbbf24',
-          dim: '#d97706',
-        },
-        teal: {
-          DEFAULT: '#2dd4bf',
-          dim: '#14b8a6',
-        },
-        ink: {
-          DEFAULT: '#080b10',
-          1: '#0c1018',
-          2: '#111620',
-          3: '#161c28',
-          4: '#1c2333',
-        },
+        marker: '#ffe45c',
+        ink: { DEFAULT: '#16181d', soft: '#565b66' },
+        desk: '#eceef1',
+        line: '#d3d7dd',
+        doubt: '#a34700',
+        wrong: '#b8134f',
       },
     },
   },
-  plugins: [typography],
 }
